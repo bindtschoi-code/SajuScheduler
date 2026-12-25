@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';connect-src 'none';form-action 'none'">
+<title>상담 고객 장부</title>
+<style>
+:root{--bg:#f3f1ea;--card:#fcfbf7;--ink:#22231f;--sub:#66675f;--line:#d8d5ca;--acc:#2f4858;--on:#fff;--warn:#9a3b30;color-scheme:light}
+:root[data-theme=dark]{--bg:#1c2025;--card:#252a31;--ink:#d9dade;--sub:#9ba1aa;--line:#3b424c;--acc:#9db8c9;--on:#172027;--warn:#e0998f;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+h1,h2{font-family:Pretendard,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;font-weight:700;letter-spacing:-.02em;margin:0}h1{font-size:1.35rem;margin-right:auto}h2{font-size:1.3rem}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px 12px;min-height:44px}
+button{cursor:pointer}.pri{background:var(--acc);color:var(--on);border-color:var(--acc)}.del{color:var(--warn)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+header,.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 20px}
+header{border-bottom:1px solid var(--line)}
+.bar input[type=search]{flex:1;min-width:180px}
+main{padding:0 20px 110px}
+.item{display:block;width:100%;text-align:left;margin-bottom:10px;padding:14px 16px}
+.item.sel{border-color:var(--acc);box-shadow:inset 4px 0 var(--acc)}
+small,.sub{color:var(--sub)}
+table{width:100%;border-collapse:collapse;background:var(--card)}
+th,td{padding:11px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+#table{display:none}#table tbody tr{cursor:pointer}#table tbody tr:hover{background:var(--bg)}
+#detail{display:none;position:fixed;inset:0;overflow:auto;background:var(--bg);padding:20px;z-index:5}
+#detail.open{display:block}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.hist{border-top:1px solid var(--line);padding:14px 0}.note{white-space:pre-wrap;overflow-wrap:anywhere}
+#add{position:fixed;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom));min-height:54px;z-index:4}
+dialog{width:min(480px,94vw);max-height:92vh;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:22px}
+dialog::backdrop{background:#0008}
+label{display:block;margin:10px 0;font-size:.9rem}label>input,label>select,label>textarea{display:block;width:100%;font-size:1rem}
+input[type=radio]{min-height:0;margin:0 4px 0 12px}
+#print{display:none;background:#fff;color:#111;padding:20px;overflow:auto}
+#print table{background:#fff;font-size:12px;color:#111}#print th,#print td{border:1px solid #888;padding:6px;overflow-wrap:anywhere}
+#print .sub{color:#444}
+body.pv>:not(#print){display:none!important}body.pv #print{display:block;min-height:100vh}
+@media(min-width:700px){
+ main{display:grid;grid-template-columns:minmax(260px,38%) 1fr;gap:20px;padding-top:4px;padding-bottom:20px}
+ #list,#detail{height:calc(100vh - 160px);overflow:auto}
+ #detail{display:block;position:static;background:var(--card);border:1px solid var(--line);border-radius:8px}
+ #add{position:static;min-height:44px}.back{display:none}
+}
+@media(min-width:1100px) and (pointer:fine){
+ main{display:block}#list{display:none}#table{display:block;overflow:auto}
+ #detail{display:none;position:fixed;inset:0 0 0 auto;width:500px;height:auto;border-radius:0;box-shadow:-8px 0 30px #0003}
+ #detail.open{display:block}.back{display:inline-block}
+}
+@media print{
+ :root,:root[data-theme=dark]{color-scheme:light}
+ body{background:#fff!important;color:#111}
+ body>:not(#print){display:none!important}
+ #print{display:block!important;padding:0;overflow:visible}
+ .noprint{display:none!important}thead{display:table-header-group}tr{break-inside:avoid}
+}
+</style>
+<style id="page">@page{size:A4 portrait;margin:12mm}</style>
+</head>
+<body>
+<header>
+ <h1>상담 고객 장부</h1>
+ <button id="theme"></button>
+ <button data-a="xlsx">엑셀 백업</button>
+ <button data-a="csv">CSV 백업</button>
+ <button data-a="import">가져오기</button>
+ <button data-a="preview">인쇄용 명단</button>
+ <button data-a="nosample" id="nosample" class="del">샘플 데이터 삭제</button>
+ <input type="file" id="file" accept=".xlsx,.csv" hidden>
+</header>
+<div class="bar">
+ <input type="search" id="q" placeholder="고객코드, 이름, 생년월일, 태그 검색" aria-label="검색">
+ <select id="ft" aria-label="상담 종류"></select>
+ <select id="sort" aria-label="정렬"><option value="date">최신 상담일순</option><option value="code">고객코드순</option></select>
+ <span id="count" class="sub"></span>
+ <button id="add" class="pri" data-a="new">+ 고객 등록</button>
+</div>
+<main><div id="list"></div><div id="table"></div><section id="detail" aria-live="polite"></section></main>
+<section id="print"></section>
+<dialog id="dlg"></dialog>
+<dialog id="ask"><p class="note"></p><div class="row"><button type="button" class="pri" id="yes">확인</button><button type="button" id="no">취소</button></div></dialog>
+<script>
+"use strict";
+const TYPES=['사주','궁합','작명','개명','택일'],CALS=['양력','음력','음력(윤달)'];
+const CH=['고객코드','이름','생년월일','양음력','태그','최초방문일'],HH=['상담일','상담종류','상담금액','재방문','다음예정일','상담메모'];
+const $=s=>document.querySelector(s),dlg=$('#dlg');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const won=n=>Number(n||0).toLocaleString('ko-KR');
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+let db={seq:0,list:[]},idb,sel=null;
+
+/* 확인·안내창 (브라우저 기본창이 차단된 환경에서도 동작) */
+function ask(msg,cancel=true){
+ const d=$('#ask');if(d.open)return Promise.resolve(false);
+ d.querySelector('p').textContent=msg;$('#no').hidden=!cancel;d.returnValue='';
+ $('#yes').onclick=()=>d.close('y');$('#no').onclick=()=>d.close();
+ d.showModal();if(cancel)$('#no').focus();
+ return new Promise(ok=>d.addEventListener('close',()=>ok(d.returnValue==='y'),{once:true}));
+}
+const say=msg=>{ask(msg,false)};
+
+/* 저장소 */
+const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const store=m=>idb.transaction('kv',m).objectStore('kv');
+async function load(){
+ const r=indexedDB.open('saju-book',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');
+ idb=await req(r);return req(store('readonly').get('db'));
+}
+function save(next){
+ return new Promise((ok,no)=>{
+  const t=idb.transaction('kv','readwrite');t.objectStore('kv').put(next,'db');
+  t.oncomplete=()=>{db=next;render();ok()};
+  t.onabort=()=>{say('저장하지 못했습니다. 저장 공간과 브라우저 설정을 확인해 주세요.');no(t.error)};
+ });
+}
+const change=fn=>{const n=structuredClone(db);fn(n);return save(n)};
+const newCode=d=>'C-'+String(++d.seq).padStart(4,'0');
+const find=(code,d=db)=>d.list.find(c=>c.code===code);
+const hist=c=>[...c.history].sort((a,b)=>b.date.localeCompare(a.date));
+const last=c=>hist(c)[0]||{};
+
+/* 화면 */
+function rows(){
+ const q=$('#q').value.trim().toLowerCase(),t=$('#ft').value;
+ return db.list.filter(c=>(!t||c.history.some(h=>h.type===t))&&[c.code,c.name,c.birth,c.birth.replace(/-/g,''),c.memo].join(' ').toLowerCase().includes(q))
+ .sort((a,b)=>$('#sort').value==='code'?a.code.localeCompare(b.code,'ko',{numeric:true}):(last(b).date||'').localeCompare(last(a).date||''));
+}
+function render(){
+ const r=rows(),empty='<p class="sub">표시할 고객이 없습니다. 검색 조건을 바꾸거나 고객을 등록하세요.</p>';
+ $('#count').textContent=r.length+'명';
+ $('#nosample').hidden=!db.list.some(c=>c.sample);
+ $('#list').innerHTML=r.map(c=>{const h=last(c);return `<button class="item ${c.code===sel?'sel':''}" data-a="open" data-id="${esc(c.code)}"><b>${esc(c.name)}</b> <small>${esc(c.code)}</small><br>${esc(c.birth)} ${esc(c.cal)}<br><small>${h.date?`${esc(h.date)} ${esc(h.type)}, ${won(h.amount)}원`:'상담 이력 없음'}${c.memo?'<br>'+esc(c.memo):''}</small></button>`}).join('')||empty;
+ $('#table').innerHTML=r.length?`<table><thead><tr>${['고객코드','이름','생년월일','태그','최근 상담일','종류','금액','다음 예정일'].map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${r.map(c=>{const h=last(c);return `<tr data-a="open" data-id="${esc(c.code)}"><td>${esc(c.code)}</td><td><button data-a="open" data-id="${esc(c.code)}">${esc(c.name)}</button></td><td>${esc(c.birth)}<br><small>${esc(c.cal)}</small></td><td>${esc(c.memo)}</td><td>${esc(h.date)}</td><td>${esc(h.type)}</td><td>${h.date?won(h.amount)+'원':''}</td><td>${esc(h.next)}</td></tr>`}).join('')}</tbody></table>`:empty;
+ detail();
+}
+function detail(){
+ const c=find(sel),el=$('#detail');el.classList.toggle('open',!!c);
+ if(!c){el.innerHTML='<p class="sub">목록에서 고객을 선택하면 상세 정보와 상담 이력이 표시됩니다.</p>';return}
+ el.innerHTML=`<button class="back" data-a="close">목록으로</button>
+ <h2>${esc(c.name)} <small>${esc(c.code)}</small></h2>
+ <p>${esc(c.birth)} ${esc(c.cal)}<br>최초 방문일 ${esc(c.first)}<br><span class="note">${esc(c.memo)}</span></p>
+ <div class="row"><button class="pri" data-a="hist">상담 이력 추가</button><button data-a="edit">정보 수정</button><button class="del" data-a="delc">고객 삭제</button></div>
+ ${hist(c).map(h=>`<article class="hist"><b>${esc(h.date)} ${esc(h.type)}</b>, ${won(h.amount)}원 <small>${h.revisit?'재방문':'신규'}</small>${h.next?`<br>다음 예정일 ${esc(h.next)}`:''}<p class="note">${esc(h.note)}</p><button data-a="eh" data-id="${esc(h.id)}">수정</button> <button class="del" data-a="dh" data-id="${esc(h.id)}">삭제</button></article>`).join('')||'<p class="sub">아직 상담 이력이 없습니다.</p>'}`;
+}
+
+/* 입력 */
+function normDate(v){
+ v=String(v??'').trim();if(!v)return '';
+ if(/^\d{5}$/.test(v))return new Date(Date.UTC(1899,11,30)+v*864e5).toISOString().slice(0,10);
+ const m=v.match(/^(\d{4})(\d\d)(\d\d)$/)||v.match(/^(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})\.?$/);
+ return m?`${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`:null;
+}
+function validBirth(v,cal){
+ if(!v)return false;const [y,m,d]=v.split('-').map(Number);
+ return m>=1&&m<=12&&d>=1&&d<=(cal==='양력'?new Date(y,m,0).getDate():30)&&v<=today();
+}
+const field=(label,name,val,attr='')=>`<label>${label}<input name="${name}" value="${esc(val)}" ${attr}></label>`;
+const options=(a,v)=>a.map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('');
+function modal(title,body,submit){
+ dlg.innerHTML=`<form><h2>${title}</h2>${body}<div class="row"><button class="pri">저장</button><button type="button" data-a="cancel">취소</button></div></form>`;
+ let busy=false;
+ dlg.firstChild.onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{await submit(Object.fromEntries(new FormData(e.target)))}finally{busy=false}};
+ if(!dlg.open)dlg.showModal();
+}
+function customerForm(c){
+ modal(c?'고객 정보 수정':'고객 등록',(c?field('고객코드','code',c.code,'disabled'):'<p class="sub">고객코드는 저장할 때 자동으로 부여됩니다.</p>')
+ +field('이름','name',c?.name,'required maxlength="40"')+field('생년월일 (예: 19850315)','birth',c?.birth,'required inputmode="numeric"')
+ +`<label>양력/음력<select name="cal">${options(CALS,c?.cal)}</select></label>`+field('메모/태그','memo',c?.memo,'placeholder="소개자, 별칭, 가족 그룹"')+field('최초 방문일','first',c?.first||today(),'type="date" required'),
+ async f=>{
+  f.name=f.name.trim();f.birth=normDate(f.birth);
+  if(!f.name||!validBirth(f.birth,f.cal))return say('이름과 생년월일을 확인해 주세요.');
+  const add=async()=>{let code;await change(d=>{code=newCode(d);d.list.push({...f,code,history:[]})});sel=code;dlg.close();render()};
+  if(c){await change(d=>Object.assign(find(c.code,d),f));return dlg.close()}
+  const dup=db.list.filter(x=>x.name===f.name&&x.birth===f.birth);
+  if(!dup.length)return add();
+  dlg.innerHTML=`<h2>같은 고객일 수 있습니다</h2><p>이름과 생년월일이 같은 고객이 있습니다.</p>${dup.map(x=>`<button class="item" data-a="exist" data-id="${esc(x.code)}"><b>${esc(x.code)} ${esc(x.name)}</b><br>${esc(x.birth)} ${esc(x.cal)} ${esc(x.memo)}<br>기존 고객에 상담 이력 추가</button>`).join('')}<div class="row"><button id="asnew">새 고객으로 등록</button><button data-a="cancel">취소</button></div>`;
+  $('#asnew').onclick=e=>{e.target.disabled=true;add()};
+ });
+}
+function histForm(h){
+ const c=find(sel),re=h?h.revisit:c.history.length>0;
+ modal(esc(c.name)+' 상담 '+(h?'수정':'추가'),field('상담일','date',h?.date||today(),'type="date" required')
+ +`<label>상담 종류<select name="type">${options(TYPES,h?.type)}</select></label>`
+ +field('상담 금액 (원)','amount',h?won(h.amount):'','inputmode="numeric" data-money')
+ +`<p>재방문 여부 <input type="radio" name="revisit" value="" ${re?'':'checked'} aria-label="신규">신규<input type="radio" name="revisit" value="1" ${re?'checked':''} aria-label="재방문">재방문</p>`
+ +field('다음 상담 예정일 (선택)','next',h?.next,'type="date"')+`<label>상담 내역 메모<textarea name="note" rows="5">${esc(h?.note)}</textarea></label>`,
+ async f=>{
+  const x={...f,id:h?.id||uid(),amount:+f.amount.replace(/\D/g,''),revisit:!!f.revisit};
+  await change(d=>{const t=find(c.code,d);t.history=t.history.filter(y=>y.id!==x.id).concat(x)});dlg.close();
+ });
+}
+
+/* 파일: 표 만들기 */
+const custRow=c=>[c.code,c.name,c.birth,c.cal,c.memo,c.first];
+const histRow=h=>[h.date,h.type,h.amount,h.revisit?'재방문':'신규',h.next,h.note];
+function download(data,ext,type){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));
+ a.download=`상담고객_백업_${today()}.${ext}`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+function toCSV(){
+ const data=[[...CH,...HH]];
+ db.list.forEach(c=>(c.history.length?c.history:[null]).forEach(h=>data.push([...custRow(c),...(h?histRow(h):Array(6).fill(''))])));
+ return '\ufeff'+data.map(r=>r.map(v=>{let s=String(v??'');if(/^['=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'}).join(',')).join('\r\n');
+}
+function parseCSV(s){
+ const out=[];let row=[],v='',q=false;
+ for(let i=0;i<s.length;i++){const ch=s[i];
+  if(q){if(ch!=='"')v+=ch;else if(s[i+1]==='"'){v+='"';i++}else q=false}
+  else if(ch==='"')q=true;else if(ch===','){row.push(v);v=''}
+  else if(ch==='\n'){row.push(v);out.push(row);row=[];v=''}else if(ch!=='\r')v+=ch;
+ }
+ if(v||row.length){row.push(v);out.push(row)}
+ return out.map(r=>r.map(x=>/^'['=+\-@\t\r]/.test(x)?x.slice(1):x));
+}
+
+/* XLSX (ZIP + XML) */
+const CRC=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
+function zip(files){
+ const enc=new TextEncoder(),parts=[],dir=[];let off=0;
+ const bin=a=>{const b=[];for(const [v,n] of a)for(let i=0;i<n;i++)b.push((v>>>8*i)&255);return new Uint8Array(b)};
+ for(const [name,text] of files){
+  const n=enc.encode(name),d=enc.encode(text);let c=~0;for(const x of d)c=CRC[(c^x)&255]^(c>>>8);c=~c>>>0;
+  const meta=[[20,2],[0x800,2],[0,2],[0,2],[33,2],[c,4],[d.length,4],[d.length,4],[n.length,2],[0,2]];
+  parts.push(bin([[0x04034b50,4],...meta]),n,d);
+  dir.push(bin([[0x02014b50,4],[20,2],...meta,[0,2],[0,2],[0,2],[0,4],[off,4]]),n);
+  off+=30+n.length+d.length;
+ }
+ const size=dir.reduce((s,x)=>s+x.length,0);
+ return new Blob([...parts,...dir,bin([[0x06054b50,4],[0,4],[files.length,2],[files.length,2],[size,4],[off,4],[0,2]])]);
+}
+async function unzip(buf){
+ const v=new DataView(buf),td=new TextDecoder(),out={};let e=buf.byteLength-22;
+ while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;
+ if(e<0)throw Error('xlsx 파일이 아닙니다');
+ let p=v.getUint32(e+16,true);
+ for(let i=v.getUint16(e+10,true);i>0;i--){
+  const method=v.getUint16(p+10,true),size=v.getUint32(p+20,true),n=v.getUint16(p+28,true),lo=v.getUint32(p+42,true);
+  const name=td.decode(new Uint8Array(buf,p+46,n));
+  const start=lo+30+v.getUint16(lo+26,true)+v.getUint16(lo+28,true);
+  let data=new Blob([new Uint8Array(buf,start,size)]);
+  if(method===8)data=await new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+  out[name]=await data.text();
+  p+=46+n+v.getUint16(p+30,true)+v.getUint16(p+32,true);
+ }
+ return out;
+}
+function toXLSX(){
+ const names=['고객명단','상담이력'],H='<?xml version="1.0" encoding="UTF-8"?>';
+ const ns='xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"',R='http://schemas.openxmlformats.org/officeDocument/2006/relationships',ct='application/vnd.openxmlformats-officedocument.spreadsheetml.';
+ const sheet=data=>`${H}<worksheet ${ns}><cols><col min="1" max="7" width="17" customWidth="1"/></cols><sheetData>${data.map(r=>'<row>'+r.map(v=>typeof v==='number'?`<c s="1"><v>${v}</v></c>`:`<c t="inlineStr"><is><t xml:space="preserve">${esc(String(v??'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,''))}</t></is></c>`).join('')+'</row>').join('')}</sheetData></worksheet>`;
+ const rel=a=>`${H}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${a.map(([t,f],i)=>`<Relationship Id="rId${i+1}" Type="${R}/${t}" Target="${f}"/>`).join('')}</Relationships>`;
+ const part=(p,t)=>`<Override PartName="/xl/${p}.xml" ContentType="${ct}${t}+xml"/>`;
+ return zip([
+ ['[Content_Types].xml',`${H}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${part('workbook','sheet.main')}${part('styles','styles')}${part('worksheets/sheet1','worksheet')}${part('worksheets/sheet2','worksheet')}</Types>`],
+ ['_rels/.rels',rel([['officeDocument','xl/workbook.xml']])],
+ ['xl/workbook.xml',`${H}<workbook ${ns} xmlns:r="${R}"><sheets>${names.map((n,i)=>`<sheet name="${n}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`],
+ ['xl/_rels/workbook.xml.rels',rel([['worksheet','worksheets/sheet1.xml'],['worksheet','worksheets/sheet2.xml'],['styles','styles.xml']])],
+ ['xl/styles.xml',`${H}<styleSheet ${ns}><fonts count="1"><font><sz val="11"/><name val="맑은 고딕"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="2"><xf/><xf numFmtId="3" applyNumberFormat="1"/></cellXfs></styleSheet>`],
+ ['xl/worksheets/sheet1.xml',sheet([CH,...db.list.map(custRow)])],
+ ['xl/worksheets/sheet2.xml',sheet([['고객코드',...HH],...db.list.flatMap(c=>c.history.map(h=>[c.code,...histRow(h)]))])]
+ ]);
+}
+async function readXLSX(buf){
+ const f=await unzip(buf),xml=p=>new DOMParser().parseFromString(f[p]||'<x/>','application/xml');
+ const all=(n,t)=>[...n.getElementsByTagName(t)];
+ const text=n=>all(n,'t').filter(t=>t.parentNode.nodeName!=='rPh').map(t=>t.textContent).join('');
+ const ss=all(xml('xl/sharedStrings.xml'),'si').map(text),rels=all(xml('xl/_rels/workbook.xml.rels'),'Relationship');
+ return all(xml('xl/workbook.xml'),'sheet').map(s=>{
+  const t=rels.find(r=>r.getAttribute('Id')===s.getAttribute('r:id')).getAttribute('Target').replace(/^\//,'').replace(/^(?!xl\/)/,'xl/');
+  return all(xml(t),'row').map(row=>{const out=[];all(row,'c').forEach((c,i)=>{
+   const ref=c.getAttribute('r');if(ref)i=[...ref.replace(/\d/g,'')].reduce((n,ch)=>n*26+ch.charCodeAt(0)-64,0)-1;
+   const type=c.getAttribute('t'),v=all(c,'v')[0]?.textContent??'';
+   out[i]=type==='s'?ss[+v]:type==='inlineStr'?text(c):v});return out});
+ });
+}
+/* 가져오기: 전체 검증 후 한 번에 교체 */
+function build(tables){
+ const map=new Map();let found=false;
+ for(const [head,...body] of tables){
+  if(!head?.includes('고객코드'))continue;
+  for(const r of body){
+   const o={};head.forEach((h,i)=>o[h]=String(r[i]??'').trim());
+   const code=o['고객코드'];if(!code){if(Object.values(o).some(Boolean))throw Error('고객코드가 빈 행이 있습니다');continue}
+   if(head.includes('이름')){
+    found=true;const birth=normDate(o['생년월일']),first=normDate(o['최초방문일']),cal=o['양음력']||'양력';
+    if(!o['이름']||!CALS.includes(cal)||!validBirth(birth,cal)||first===null)throw Error(code+' 고객 정보를 확인해 주세요');
+    if(!map.has(code))map.set(code,{code,name:o['이름'],birth,cal,memo:o['태그']||'',first,history:[]});
+   }
+   if(head.includes('상담일')&&o['상담일']){
+    const c=map.get(code),date=normDate(o['상담일']),next=normDate(o['다음예정일']),amount=Number((o['상담금액']||'0').replace(/[,원\s]/g,''));
+    if(!c||!date||next===null||!TYPES.includes(o['상담종류'])||!(amount>=0))throw Error(code+' 상담 이력을 확인해 주세요');
+    c.history.push({id:uid(),date,type:o['상담종류'],amount,revisit:o['재방문']==='재방문',next,note:o['상담메모']||''});
+   }
+  }
+ }
+ if(!found)throw Error('백업 파일의 제목 행을 찾을 수 없습니다');
+ return [...map.values()];
+}
+$('#file').onchange=async e=>{
+ const file=e.target.files[0];e.target.value='';if(!file)return;
+ try{
+  const buf=await file.arrayBuffer();let tables;
+  if(/\.xlsx$/i.test(file.name))tables=await readXLSX(buf);
+  else{let s;try{s=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch{s=new TextDecoder('euc-kr').decode(buf)}tables=[parseCSV(s)]}
+  const list=build(tables);
+  if(!await ask(`파일의 고객 ${list.length}명으로 현재 ${db.list.length}명의 데이터를 모두 교체합니다. 계속할까요?`))return;
+  sel=null;
+  await save({seq:list.reduce((m,c)=>Math.max(m,+c.code.replace(/\D/g,'')||0),db.seq),list});
+  say('가져오기를 마쳤습니다.');
+ }catch(err){say('가져오지 못했습니다. 기존 데이터는 그대로입니다.\n'+err.message)}
+};
+
+/* 인쇄 */
+function buildPrint(){
+ $('#print').innerHTML=`<div class="noprint row"><button data-a="print">인쇄하기</button><select id="ori" aria-label="용지 방향"><option value="portrait">A4 세로</option><option value="landscape" ${$('#page').textContent.includes('landscape')?'selected':''}>A4 가로</option></select><button data-a="unpreview">닫기</button></div>
+ <h2>고객 명단</h2><p>출력일 ${today()}</p><table><thead><tr><th>고객코드</th><th>이름</th><th>생년월일</th><th>최근 상담</th><th>상담 금액</th><th>다음 예정일</th><th style="width:28%">메모란</th></tr></thead><tbody>${rows().map(c=>{const h=last(c);return `<tr><td>${esc(c.code)}</td><td>${esc(c.name)}</td><td>${esc(c.birth)}<br>${esc(c.cal)}</td><td>${esc(h.type)}</td><td>${h.date?won(h.amount)+'원':''}</td><td>${esc(h.next)}</td><td>${esc(c.memo)}</td></tr>`}).join('')}</tbody></table>`;
+ $('#ori').style.cssText='background:#fff;color:#111';
+ document.querySelectorAll('#print button').forEach(b=>b.style.cssText='background:#fff;color:#111');
+}
+addEventListener('beforeprint',buildPrint);
+
+/* 동작 */
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-a]');if(!b)return;
+ const a=b.dataset.a,id=b.dataset.id,c=find(sel);
+ if(a==='open'){sel=id;render()}
+ else if(a==='close'){sel=null;render()}
+ else if(a==='new')customerForm();
+ else if(a==='edit')customerForm(c);
+ else if(a==='cancel')dlg.close();
+ else if(a==='exist'){sel=id;dlg.close();render();histForm()}
+ else if(a==='hist')histForm();
+ else if(a==='eh')histForm(c.history.find(h=>h.id===id));
+ else if(a==='dh'&&await ask('이 상담 이력을 삭제할까요?'))change(d=>{const t=find(sel,d);t.history=t.history.filter(h=>h.id!==id)});
+ else if(a==='delc'&&await ask(`${c.name} (${c.code}) 고객과 모든 상담 이력을 삭제할까요?`)){const gone=sel;sel=null;change(d=>d.list=d.list.filter(x=>x.code!==gone))}
+ else if(a==='nosample'&&await ask('샘플 고객과 그 고객에게 추가한 상담 이력까지 삭제할까요?'))change(d=>d.list=d.list.filter(x=>!x.sample));
+ else if(a==='xlsx')download(toXLSX(),'xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+ else if(a==='csv')download(toCSV(),'csv','text/csv;charset=utf-8');
+ else if(a==='import')$('#file').click();
+ else if(a==='preview'){buildPrint();document.body.classList.add('pv')}
+ else if(a==='unpreview')document.body.classList.remove('pv');
+ else if(a==='print')print();
+});
+document.addEventListener('change',e=>{if(e.target.id==='ori')$('#page').textContent=`@page{size:A4 ${e.target.value};margin:12mm}`});
+document.addEventListener('input',e=>{if('money' in e.target.dataset){const n=e.target.value.replace(/\D/g,'');e.target.value=n?won(n):''}});
+$('#q').oninput=$('#ft').onchange=$('#sort').onchange=render;
+$('#ft').innerHTML='<option value="">모든 상담 종류</option>'+TYPES.map(t=>`<option>${t}</option>`).join('');
+
+/* 테마 */
+const mq=matchMedia('(prefers-color-scheme: dark)');
+let saved;try{saved=localStorage.getItem('theme')}catch{}
+function theme(t){document.documentElement.dataset.theme=t;$('#theme').textContent=t==='dark'?'라이트 모드':'다크 모드'}
+theme(saved||(mq.matches?'dark':'light'));
+mq.onchange=()=>{if(!saved)theme(mq.matches?'dark':'light')};
+$('#theme').onclick=()=>{saved=document.documentElement.dataset.theme==='dark'?'light':'dark';theme(saved);try{localStorage.setItem('theme',saved)}catch{}};
+
+/* 시작 */
+(async()=>{
+ try{
+  const d=await load();
+  if(d){db=d;render();return}
+  const s=(n,name,birth,cal,memo,date,type,amount,next)=>({code:'C-000'+n,name,birth,cal,memo,first:date,sample:true,history:[{id:uid(),date,type,amount,revisit:false,next,note:'예시 상담 메모입니다.'}]});
+  await save({seq:3,list:[
+   s(1,'홍길동','1980-03-15','양력','지인 소개','2026-11-02','사주',50000,'2027-01-10'),
+   s(2,'김OO','1992-08-20','음력','가족 그룹 A','2026-12-05','궁합',80000,''),
+   s(3,'이OO','1975-01-30','음력','','2026-12-18','택일',100000,'')]});
+  navigator.storage?.persist?.();
+ }catch(err){
+  document.querySelector('main').innerHTML='<p>브라우저 저장소를 열 수 없습니다. 시크릿 모드를 끄고 Chrome 또는 Edge에서 다시 열어 주세요.</p>';
+  $('.bar').hidden=true;
+ }
+})();
+</script>
+</body>
+</html>
